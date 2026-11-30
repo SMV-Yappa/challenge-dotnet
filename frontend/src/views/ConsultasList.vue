@@ -1,82 +1,83 @@
 <template>
   <div>
     <h2>Consultas</h2>
-    <table v-if="consultas.length">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Afiliado</th>
-          <th>Profesional</th>
-          <th>Especialidad</th>
-          <th>Fecha y hora</th>
-          <th>Modalidad</th>
-          <th>Estado</th>
-          <th>Motivo</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="consulta in consultas" :key="consulta.id">
-          <td>{{ consulta.id }}</td>
-          <td>{{ consulta.afiliado?.nombreCompleto }}</td>
-          <td>{{ consulta.profesional?.nombreCompleto }}</td>
-          <td>{{ consulta.profesional?.especialidad }}</td>
-          <td>{{ formatFecha(consulta.fechaHora) }}</td>
-          <td>{{ consulta.modalidad }}</td>
-          <td>
-            <span :class="['badge', `badge-${consulta.estado?.toLowerCase()}`]">{{ consulta.estado }}</span>
-          </td>
-          <td>{{ consulta.motivo }}</td>
-          <td>
-            <router-link :to="`/consultas/${consulta.id}`">Ver</router-link>
-            <button class="btn-danger" style="margin-left: 8px" @click="cancelar(consulta.id)">Cancelar</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-else>No hay consultas registradas.</p>
+    <!-- La carga y el error se muestran aparte para que una falla de red no parezca una búsqueda vacía. -->
+    <p v-if="cargando" role="status">Cargando consultas…</p>
+    <div v-else-if="error" class="estado-listado">
+      <p role="alert">{{ error }}</p>
+      <button type="button" @click="cargarConsultas">Reintentar</button>
+    </div>
+    <ConsultasTabla v-else :consultas="consultas">
+      <!-- La vista conserva las acciones para usar el mismo detalle y modal con cualquier orden de columnas. -->
+      <template #acciones="{ consulta }">
+        <div class="consulta-acciones">
+          <button type="button" @click="$router.push(`/consultas/${consulta.id}`)">Ver</button>
+          <button type="button" class="btn-danger"
+            :disabled="!consulta.estadosDisponibles?.includes('Cancelado')"
+            @click="consultaACancelar = consulta">Cancelar</button>
+        </div>
+      </template>
+    </ConsultasTabla>
+    <!-- La selección se pide antes de enviar la cancelación de la fila activa. -->
+    <CancelarConsultaModal v-if="consultaACancelar" :consulta-id="consultaACancelar.id"
+      @cerrar="consultaACancelar = null" @cancelada="registrarCancelacion" />
   </div>
 </template>
 
 <script>
 import { consultasApi } from '../services/api'
+import CancelarConsultaModal from '../components/CancelarConsultaModal.vue'
+import ConsultasTabla from '../components/ConsultasTabla.vue'
 
 export default {
   name: 'ConsultasList',
+  components: { CancelarConsultaModal, ConsultasTabla },
   data() {
     return {
-      consultas: []
+      consultas: [],
+      cargando: true,
+      error: '',
+      // Conserva la fila que abrió el modal para actualizarla al confirmar.
+      consultaACancelar: null
     }
   },
-  async mounted() {
-    try {
-      const res = await consultasApi.getAll()
-      this.consultas = res.data
-    } catch {
-      alert('Error al procesar la solicitud')
-    }
+  mounted() {
+    this.cargarConsultas()
   },
   methods: {
-    formatFecha(fecha) {
-      return new Date(fecha).toLocaleString('es-AR')
+    // Centraliza la carga inicial y el reintento, dejando el filtrado al componente del listado.
+    async cargarConsultas() {
+      this.cargando = true
+      this.error = ''
+      try {
+        const { data } = await consultasApi.getAll()
+        this.consultas = data
+      } catch {
+        this.error = 'No se pudieron cargar las consultas.'
+      } finally {
+        this.cargando = false
+      }
     },
-    async cancelar(id) {
-      await consultasApi.cancelar(id)
+    // Actualiza la fila con el resultado confirmado sin reemplazar los datos vinculados.
+    registrarCancelacion(data) {
+      this.consultaACancelar.estado = data.estado
+      this.consultaACancelar.estadosDisponibles = data.estadosDisponibles
+      this.consultaACancelar.motivoCancelacion = data.motivoCancelacion
+      this.consultaACancelar = null
     }
   }
 }
 </script>
 
 <style scoped>
-.badge {
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
+/* Las columnas iguales y la separación fija mantienen simétricos los botones. */
+.consulta-acciones {
+  display: inline-grid;
+  width: max-content;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
 }
-.badge-pendiente    { background: #fff3cd; color: #856404; }
-.badge-confirmado   { background: #d4edda; color: #155724; }
-.badge-cancelado    { background: #f8d7da; color: #721c24; }
-.badge-atendido     { background: #d1ecf1; color: #0c5460; }
-.badge-inasistencia { background: #e2e3e5; color: #383d41; }
+
+/* El botón de reintento queda junto al error para recuperar la lista desde la misma vista. */
+.estado-listado { display: grid; justify-items: start; gap: 10px; }
 </style>

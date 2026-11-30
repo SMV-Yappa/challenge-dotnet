@@ -11,6 +11,9 @@ public class Afiliado
     public int ConsultasUsadas { get; set; }
     public bool Bloqueado { get; set; }
     public DateTime? FechaBloqueo { get; set; }
+    // El bloqueo por advertencias vence automáticamente y se mantiene separado del bloqueo manual.
+    public int AdvertenciasCancelacion { get; set; }
+    public DateTimeOffset? BloqueadoHastaUtc { get; set; }
     public DateTime createdAt { get; set; }
     public bool isActive { get; set; }
 }

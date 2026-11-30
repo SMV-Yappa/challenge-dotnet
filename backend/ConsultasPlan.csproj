@@ -6,6 +6,8 @@
     <RootNamespace>ConsultasPlan</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- MailKit negocia TLS y entrega cada aviso al único destinatario resuelto por el modo. -->
+    <PackageReference Include="MailKit" Version="5.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
       <PrivateAssets>all</PrivateAssets>

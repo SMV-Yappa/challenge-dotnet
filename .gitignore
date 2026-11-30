@@ -5,6 +5,9 @@ backend/*.db
 backend/*.db-shm
 backend/*.db-wal
 
+# Las credenciales y el destino real se configuran localmente.
+.env
+
 # Node
 frontend/node_modules/
 frontend/dist/

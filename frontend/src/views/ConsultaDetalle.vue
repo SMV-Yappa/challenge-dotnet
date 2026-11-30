@@ -11,22 +11,32 @@
       <div class="detail-row"><span class="label">Modalidad</span><span>{{ consulta.modalidad }}</span></div>
       <div class="detail-row"><span class="label">Estado</span><span>{{ consulta.estado }}</span></div>
       <div class="detail-row"><span class="label">Motivo</span><span>{{ consulta.motivo }}</span></div>
+      <!-- Muestra el motivo de cancelación por separado para conservar el motivo original del turno. -->
+      <div v-if="consulta.estado === 'Cancelado'" class="detail-row">
+        <span class="label">Motivo de cancelación</span><span>{{ etiquetaCancelacion }}</span>
+      </div>
 
-      <div style="margin-top: 24px">
+      <!-- La API indica los destinos por estado para ofrecer solo transiciones válidas en el detalle. -->
+      <div v-if="estadosDisponibles.length" style="margin-top: 24px">
         <div class="form-group">
           <label>Cambiar estado</label>
-          <select v-model="nuevoEstado">
-            <option v-for="e in estados" :key="e" :value="e">{{ e }}</option>
+          <select v-model="nuevoEstado" :disabled="guardandoEstado">
+            <option disabled value="">Seleccioná un estado</option>
+            <option v-for="estado in estadosDisponibles" :key="estado" :value="estado">{{ estado }}</option>
           </select>
         </div>
-        <button @click="cambiarEstado" style="margin-bottom: 16px">Actualizar estado</button>
+        <button :disabled="!nuevoEstado || guardandoEstado" @click="cambiarEstado" style="margin-bottom: 16px">Actualizar estado</button>
       </div>
 
       <div style="display: flex; gap: 10px">
-        <button @click="registrarAtencion">Registrar atención</button>
-        <button class="btn-danger" @click="cancelar">Cancelar consulta</button>
-        <button @click="marcarInasistencia">Marcar inasistencia</button>
+        <button :disabled="guardandoEstado || !estadosDisponibles.includes('Atendido')" @click="registrarAtencion">Registrar atención</button>
+        <button class="btn-danger" :disabled="guardandoEstado || !estadosDisponibles.includes('Cancelado')" @click="abrirCancelacion">Cancelar consulta</button>
+        <button :disabled="guardandoEstado || !estadosDisponibles.includes('Inasistencia')" @click="marcarInasistencia">Marcar inasistencia</button>
       </div>
+      <p v-if="errorEstado" role="alert">{{ errorEstado }}</p>
+      <!-- El botón y el selector comparten el mismo formulario para exigir el motivo en ambos casos. -->
+      <CancelarConsultaModal v-if="mostrarCancelacion" :consulta-id="consulta.id"
+        @cerrar="mostrarCancelacion = false" @cancelada="registrarCancelacion" />
     </div>
     <p v-else>Cargando...</p>
   </div>
@@ -34,21 +44,36 @@
 
 <script>
 import { consultasApi } from '../services/api'
+import { motivosCancelacion } from '../motivosCancelacion'
+import CancelarConsultaModal from '../components/CancelarConsultaModal.vue'
 
 export default {
   name: 'ConsultaDetalle',
+  components: { CancelarConsultaModal },
   data() {
     return {
       consulta: null,
-      nuevoEstado: 'Pendiente',
-      estados: ['Pendiente', 'Confirmado', 'Cancelado', 'Atendido', 'Inasistencia']
+      // El selector arranca vacío y el guardado bloquea las acciones para evitar solicitudes simultáneas.
+      nuevoEstado: '',
+      guardandoEstado: false,
+      errorEstado: '',
+      mostrarCancelacion: false
+    }
+  },
+  computed: {
+    // Las acciones comparten los destinos que calculó el backend para el estado actual.
+    estadosDisponibles() {
+      return this.consulta?.estadosDisponibles ?? []
+    },
+    // Las cancelaciones anteriores al modal pueden no tener un motivo guardado.
+    etiquetaCancelacion() {
+      return motivosCancelacion[this.consulta?.motivoCancelacion] ?? 'Sin motivo registrado'
     }
   },
   async mounted() {
     try {
       const res = await consultasApi.getById(this.$route.params.id)
       this.consulta = res.data
-      this.nuevoEstado = this.consulta.estado
     } catch {
       alert('Error al procesar la solicitud')
     }
@@ -57,28 +82,44 @@ export default {
     formatFecha(fecha) {
       return new Date(fecha).toLocaleString('es-AR')
     },
-    async cambiarEstado() {
+    // Centraliza el resultado para mostrar el motivo de rechazo y conservar los datos del detalle.
+    async aplicarCambio(solicitud) {
+      this.guardandoEstado = true
+      this.errorEstado = ''
       try {
-        const res = await consultasApi.actualizarEstado(this.consulta.id, { estado: this.nuevoEstado })
-        this.consulta = res.data
-      } catch {
-        alert('Error al procesar la solicitud')
+        const { data } = await solicitud()
+        this.actualizarConsulta(data)
+      } catch (error) {
+        this.errorEstado = error.response?.data?.mensaje ?? 'No se pudo actualizar el estado de la consulta.'
+      } finally {
+        this.guardandoEstado = false
       }
     },
-    async registrarAtencion() {
-      try {
-        const res = await consultasApi.registrarAtencion(this.consulta.id)
-        this.consulta = res.data
-        this.nuevoEstado = this.consulta.estado
-      } catch {
-        alert('Error al procesar la solicitud')
-      }
+    cambiarEstado() {
+      // Elegir Cancelado en el selector también debe abrir el modal antes de modificar el turno.
+      if (this.nuevoEstado === 'Cancelado') return this.abrirCancelacion()
+      return this.aplicarCambio(() => consultasApi.actualizarEstado(this.consulta.id, { estado: this.nuevoEstado }))
     },
-    async cancelar() {
-      await consultasApi.cancelar(this.consulta.id)
+    registrarAtencion() {
+      return this.aplicarCambio(() => consultasApi.registrarAtencion(this.consulta.id))
     },
-    async marcarInasistencia() {
-      await consultasApi.marcarInasistencia(this.consulta.id)
+    // Las dos entradas a la cancelación comparten la actualización del detalle y el motivo persistido.
+    abrirCancelacion() {
+      this.errorEstado = ''
+      this.mostrarCancelacion = true
+    },
+    registrarCancelacion(data) {
+      this.actualizarConsulta(data)
+      this.mostrarCancelacion = false
+    },
+    actualizarConsulta(data) {
+      this.consulta.estado = data.estado
+      this.consulta.estadosDisponibles = data.estadosDisponibles
+      this.consulta.motivoCancelacion = data.motivoCancelacion
+      this.nuevoEstado = ''
+    },
+    marcarInasistencia() {
+      return this.aplicarCambio(() => consultasApi.marcarInasistencia(this.consulta.id))
     }
   }
 }

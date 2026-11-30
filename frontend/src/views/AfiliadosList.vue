@@ -11,6 +11,8 @@
           <th>Teléfono</th>
           <th>Plan</th>
           <th>Consultas usadas</th>
+          <!-- Permite ver cuántas advertencias acumula el afiliado en su ciclo actual. -->
+          <th>Advertencias</th>
           <th>Bloqueado</th>
           <th>Acciones</th>
         </tr>
@@ -24,8 +26,13 @@
           <td>{{ a.telefono }}</td>
           <td>{{ a.plan }}</td>
           <td>{{ a.consultasUsadas }}</td>
+          <td>{{ a.advertenciasCancelacion ?? 0 }}</td>
           <td>
+            <!-- Los bloqueos anteriores siguen siendo manuales y el automático muestra su vencimiento. -->
             <span v-if="a.bloqueado" style="color: #d32f2f; font-weight: 600">Sí</span>
+            <span v-else-if="a.bloqueadoHastaUtc" style="color: #d32f2f; font-weight: 600">
+              Hasta {{ mostrarFechaConsulta(a.bloqueadoHastaUtc) }}
+            </span>
             <span v-else style="color: #388e3c">No</span>
           </td>
           <td>
@@ -40,6 +47,7 @@
 
 <script>
 import { afiliadosApi } from '../services/api'
+import { mostrarFechaConsulta } from '../consultasListado'
 
 export default {
   name: 'AfiliadosList',
@@ -57,6 +65,8 @@ export default {
     }
   },
   methods: {
+    // Usa el formato de los turnos para que el vencimiento se lea con la misma fecha y hora.
+    mostrarFechaConsulta,
     async eliminar(id) {
       try {
         await afiliadosApi.delete(id)

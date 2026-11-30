@@ -1,14 +1,18 @@
 <template>
   <div>
-    <nav class="navbar">
+    <!-- La página que se abre desde el correo se centra en la cancelación del afiliado. -->
+    <nav v-if="!$route.meta.vistaAfiliado" class="navbar">
       <span class="brand">Consultas de Afiliados</span>
       <div class="links">
         <router-link to="/consultas">Consultas</router-link>
         <router-link to="/consultas/nuevo">Nueva consulta</router-link>
         <router-link to="/afiliados">Afiliados</router-link>
+        <!-- Da acceso a la configuración de los bloques de almuerzo desde la navegación principal. -->
+        <router-link to="/profesionales">Profesionales</router-link>
       </div>
     </nav>
-    <main class="main-content">
+    <!-- El listado aprovecha el ancho extra de escritorio para mostrar las nueve columnas. -->
+    <main class="main-content" :class="{ 'main-content-wide': $route.path === '/consultas' }">
       <router-view />
     </main>
   </div>
@@ -23,10 +27,13 @@ export default {
 <style>
 .navbar {
   display: flex;
+  /* Permite que el nuevo enlace baje de línea cuando la pantalla es angosta. */
+  flex-wrap: wrap;
+  gap: 8px 24px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
-  height: 56px;
+  padding: 8px 24px;
+  min-height: 56px;
   background: #1a73e8;
   color: #fff;
 }
@@ -34,10 +41,15 @@ export default {
   font-weight: 600;
   font-size: 18px;
 }
+/* Mantiene juntos los textos de cada enlace al adaptar el menú al ancho disponible. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
 .links a {
   color: #fff;
   text-decoration: none;
-  margin-left: 24px;
   font-size: 14px;
   opacity: 0.85;
 }
@@ -51,6 +63,11 @@ export default {
   padding: 32px 24px;
   max-width: 1100px;
   margin: 0 auto;
+}
+/* Amplía solo el listado y reduce sus márgenes cuando hay menos espacio horizontal. */
+.main-content-wide {
+  max-width: 1520px;
+  padding-inline: clamp(16px, 2.5vw, 32px);
 }
 table {
   width: 100%;
@@ -85,6 +102,12 @@ button {
 button:hover { background: #1558b0; }
 .btn-danger { background: #d32f2f; }
 .btn-danger:hover { background: #b71c1c; }
+/* El gris y el cursor indican que la consulta no admite la acción en este momento. */
+button:disabled,
+button:disabled:hover {
+  background: #6b7280;
+  cursor: not-allowed;
+}
 .form-group {
   margin-bottom: 18px;
 }
